@@ -180,13 +180,13 @@ internal sealed class FakeAudioService : IAudioService
         StateChanged?.Invoke(this, new AudioTargetStateChangedEventArgs(target, s.Volume, s.Muted, isExternal: true));
     }
 
-    /// <summary>Raises StateChanged without changing anything.</summary>
+    /// <summary>Raises StateChanged without changing anything. A target that doesn't exist reports volume 0, not muted.</summary>
     public void RaiseUnchanged(AudioTarget target, bool isExternal)
     {
         (float Volume, bool Muted) s;
         lock (_gate)
         {
-            s = _state[target];
+            s = _state.GetValueOrDefault(target);
         }
 
         StateChanged?.Invoke(this, new AudioTargetStateChangedEventArgs(target, s.Volume, s.Muted, isExternal));

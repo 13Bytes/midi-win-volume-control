@@ -753,16 +753,56 @@ public sealed class MappingEngineTests : IDisposable
     }
 
     [Fact]
-    public async Task VolumeFeedback_NotSentWithoutFeedbackControl_OrWhenNoTargetExists()
+    public async Task VolumeFeedback_NotSentWithoutFeedbackControl()
     {
         _audio.Add(Spotify, volume: 0.25f);
-        _engine.UpdateBindings([Vol(Fader1, Spotify), VolWithFeedback(Fader2, Fader2, Ghost)]);
+        _engine.UpdateBindings([Vol(Fader1, Spotify)]);
         _engine.Start();
         await Idle();
         _audio.ExternalChange(Spotify, volume: 0.8f);
         await Idle();
 
         Assert.Empty(_midi.Sent);
+    }
+
+    [Fact]
+    public async Task VolumeFeedback_NoExistingTarget_SendsZero()
+    {
+        _engine.UpdateBindings([VolWithFeedback(Fader2, Fader2, Ghost)]);
+        _engine.Start();
+        await Idle();
+
+        Assert.Equal([(Fader2, 0)], _midi.Sent);
+    }
+
+    [Fact]
+    public async Task FocusSwitch_UpdatesFaderAndDisengagesSoftTakeover()
+    {
+        // The focused app (as the fake resolves it) starts at 0.5; the fader is in sync.
+        _audio.Add(AudioTarget.FocusedApp, volume: 0.5f);
+        var binding = VolWithFeedback(Fader1, Fader1, AudioTarget.FocusedApp);
+        binding.SoftTakeover = true;
+        await StartWith(binding);
+        await Fader(Fader1, 0.5);
+        _midi.ClearSent();
+        _audio.ClearCalls();
+        _time.Advance(TimeSpan.FromSeconds(1)); // past the motorized-fader hold-off
+
+        // Focus moves to an app at 0.2: the audio service reports it as an external FocusedApp change.
+        _audio.ExternalChange(AudioTarget.FocusedApp, volume: 0.2f);
+        await Idle();
+        Assert.Equal([(Fader1, VolumeCurve.ToRaw(0.2, Fader1.Kind))], _midi.Sent);
+
+        // The fader is still physically at 0.5: nudging it must not jump the new app's volume.
+        await Fader(Fader1, 0.52);
+        Assert.Empty(_audio.VolumeCalls);
+
+        // Focus moves to an app without audio: the fader drops to 0.
+        _audio.Remove(AudioTarget.FocusedApp);
+        _audio.RaiseUnchanged(AudioTarget.FocusedApp, isExternal: true);
+        _time.Advance(TimeSpan.FromSeconds(1));
+        await Idle();
+        Assert.Equal((Fader1, 0), _midi.Sent[^1]);
     }
 
     [Fact]

@@ -554,11 +554,9 @@ public sealed class MappingEngine : IMappingEngine
                 return null;
             }
 
-            if (FirstExistingVolume(binding) is not { } volume)
-            {
-                return null;
-            }
-
+            // No target exists (app not running, or the focused app has no audio): show the fader at the bottom
+            // rather than leaving the previous level, which would belong to a different app.
+            var volume = FirstExistingVolume(binding) ?? 0f;
             return (fader, VolumeCurve.ToRaw(VolumeCurve.ToFader(volume, binding), fader.Kind));
         }
 

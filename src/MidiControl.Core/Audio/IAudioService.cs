@@ -52,7 +52,13 @@ public interface IAudioService : IDisposable
     /// <summary>
     /// Raised when a target's volume or mute changes, whether we caused it or something external did
     /// (see <see cref="AudioTargetStateChangedEventArgs.IsExternal"/>). Raised for App (by process name),
-    /// Master, Microphone and SystemSounds targets; never for FocusedApp.
+    /// Master, Microphone and SystemSounds targets.
+    /// <para>
+    /// Also raised for <see cref="AudioTargetKind.FocusedApp"/>: with IsExternal = true when the foreground window
+    /// switches to a different process, or the focused app starts or stops having audio sessions; and whenever
+    /// the focused app's own volume/mute changes (IsExternal as for the App event). An app without audio is
+    /// reported as Volume 0, Muted false.
+    /// </para>
     /// </summary>
     event EventHandler<AudioTargetStateChangedEventArgs>? StateChanged;
 

@@ -42,6 +42,9 @@ public sealed class AudioService : IAudioService
     private bool _fullRebuildRequested;
     private volatile bool _disposed;
 
+    private readonly ForegroundWatcher _foregroundWatcher;
+    private int _focusCheckQueued; // 1 while a CheckFocus work item is queued (coalesces watcher signals)
+
     // ---- Worker-owned state ----
     private IMMDeviceEnumerator? _enumerator;
     private DeviceNotificationSink? _deviceSink;
@@ -53,12 +56,17 @@ public sealed class AudioService : IAudioService
     private readonly Dictionary<string, bool> _rememberedMutes = new(StringComparer.Ordinal);
     private string? _lastAppsSignature;
 
+    // Focused app as last reported through StateChanged(FocusedApp).
+    private string? _focusedName;
+    private bool _focusedHasAudio;
+
     public AudioService()
     {
         _appsChangedTimer = new Timer(_ => _worker!.Post(RaiseAppsChangedIfNeeded));
         _deviceSyncTimer = new Timer(_ => _worker!.Post(RunRequestedDeviceSync));
         _worker = new AudioWorker("AudioService", TeardownAll);
         _worker.Post(() => Initialize(raiseEndpointEvents: false));
+        _foregroundWatcher = new ForegroundWatcher(RequestFocusCheck);
     }
 
     public event EventHandler<AudioTargetStateChangedEventArgs>? StateChanged;
@@ -155,6 +163,7 @@ public sealed class AudioService : IAudioService
         }
 
         _disposed = true;
+        _foregroundWatcher.Dispose();
         _appsChangedTimer.Dispose();
         _deviceSyncTimer.Dispose();
         _worker.Dispose(); // runs TeardownAll on the worker, then joins it
@@ -487,6 +496,7 @@ public sealed class AudioService : IAudioService
             device.Sessions.Add(instanceId, entry);
             ApplyRemembered(entry);
             RequestAppsChanged();
+            RequestFocusCheck(); // the focused app may just have started playing
         }
         catch (Exception ex)
         {
@@ -528,6 +538,7 @@ public sealed class AudioService : IAudioService
         if (raiseAppsChanged)
         {
             RequestAppsChanged();
+            RequestFocusCheck(); // the focused app may just have stopped playing
         }
     }
 
@@ -853,6 +864,57 @@ public sealed class AudioService : IAudioService
         {
             AppLog.Warn("StateChanged handler failed", ex);
         }
+
+        // A change to the focused app is also a change to the FocusedApp target.
+        if (args.Target.Kind == AudioTargetKind.App && _focusedName is not null && args.Target.ProcessName == _focusedName)
+        {
+            RaiseStateChanged(new AudioTargetStateChangedEventArgs(AudioTarget.FocusedApp, args.Volume, args.Muted, args.IsExternal));
+        }
+    }
+
+    // =====================================================================================================
+    // Focus tracking
+    // =====================================================================================================
+
+    /// <summary>Any thread. Coalesced: at most one focus check is queued at a time.</summary>
+    private void RequestFocusCheck()
+    {
+        if (_disposed || Interlocked.Exchange(ref _focusCheckQueued, 1) != 0)
+        {
+            return;
+        }
+
+        _worker.Post(() =>
+        {
+            Volatile.Write(ref _focusCheckQueued, 0);
+            CheckFocus();
+        });
+    }
+
+    /// <summary>
+    /// Worker thread. Raises StateChanged(FocusedApp) when the foreground process changed, or when it started or
+    /// stopped having audio sessions. IsExternal is true: the FocusedApp target now has a state we didn't set.
+    /// An app without audio is reported as volume 0, not muted (GetVolume/GetMute return null for it).
+    /// </summary>
+    private void CheckFocus()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        var name = ResolveFocusedProcessName();
+        var hasAudio = name is not null && SessionsOf(name).Count > 0;
+        if (name == _focusedName && hasAudio == _focusedHasAudio)
+        {
+            return;
+        }
+
+        _focusedName = name;
+        _focusedHasAudio = hasAudio;
+        var volume = hasAudio ? FirstSessionVolume(name!) ?? 0f : 0f;
+        var muted = hasAudio && (AllSessionsMuted(name!) ?? false);
+        RaiseStateChanged(new AudioTargetStateChangedEventArgs(AudioTarget.FocusedApp, volume, muted, isExternal: true));
     }
 
     private void RequestAppsChanged() => TryChangeTimer(_appsChangedTimer, AppsChangedDebounceMs);
