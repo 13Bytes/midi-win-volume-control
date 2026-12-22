@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MidiControl.App/MidiControl.App.csproj" />
+    <Project Path="src/MidiControl.Audio/MidiControl.Audio.csproj" />
+    <Project Path="src/MidiControl.Core/MidiControl.Core.csproj" />
+    <Project Path="src/MidiControl.Midi/MidiControl.Midi.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MidiControl.Core.Tests/MidiControl.Core.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/AudioProbe/AudioProbe.csproj" />
+    <Project Path="tools/MidiProbe/MidiProbe.csproj" />
+  </Folder>
+</Solution>

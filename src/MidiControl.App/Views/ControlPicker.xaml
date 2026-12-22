@@ -1,0 +1,76 @@
+<UserControl x:Class="MidiControl.App.Views.ControlPicker"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="clr-namespace:MidiControl.App.ViewModels"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance Type=vm:ControlPickerViewModel}">
+    <StackPanel>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Current value / learning prompt -->
+            <Border MinHeight="32" Padding="12,0" CornerRadius="4" BorderThickness="1"
+                    Background="{DynamicResource SubtleFillColorSecondaryBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+                <Grid>
+                    <TextBlock Text="{Binding DisplayText}" VerticalAlignment="Center">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                                <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, Segoe UI" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasValue}" Value="False">
+                                        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+                                        <Setter Property="FontFamily" Value="Segoe UI" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsLearning}" Value="True">
+                                        <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                                        <Setter Property="FontFamily" Value="Segoe UI" />
+                                        <Setter Property="FontStyle" Value="Italic" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <ProgressBar IsIndeterminate="{Binding IsLearning}" VerticalAlignment="Bottom" Height="2" Margin="-12,0" MinHeight="0"
+                                 Visibility="{Binding IsLearning, Converter={StaticResource BoolToVisibility}}" />
+                </Grid>
+            </Border>
+
+            <Button Grid.Column="1" Margin="8,0,0,0" MinWidth="96" Content="Learn" Tag="&#xE7C8;" ContentTemplate="{StaticResource IconLabel}"
+                    Command="{Binding LearnCommand}" ToolTip="Move a fader or press a button on the controller to pick it"
+                    Visibility="{Binding IsLearning, Converter={StaticResource InverseBoolToVisibility}}" />
+            <Button Grid.Column="1" Margin="8,0,0,0" MinWidth="96" Content="Cancel" Tag="&#xE711;" ContentTemplate="{StaticResource IconLabel}"
+                    Command="{Binding CancelLearnCommand}"
+                    Visibility="{Binding IsLearning, Converter={StaticResource BoolToVisibility}}" />
+            <Button Grid.Column="2" Margin="8,0,0,0" Content="Clear" Command="{Binding ClearCommand}"
+                    Visibility="{Binding AllowNone, Converter={StaticResource BoolToVisibility}}" />
+        </Grid>
+
+        <TextBlock Text="{Binding LearnStatus}" Margin="2,6,0,0" TextWrapping="Wrap" Foreground="{DynamicResource SystemFillColorCautionBrush}"
+                   Visibility="{Binding LearnStatus, Converter={StaticResource EmptyToCollapsed}}" />
+
+        <Expander Header="Enter manually" Margin="0,8,0,0" Padding="12,8">
+            <WrapPanel Orientation="Horizontal">
+                <StackPanel Margin="0,0,16,0">
+                    <TextBlock Style="{StaticResource Caption}" Text="Type" Margin="0,0,0,4" />
+                    <ComboBox Width="190" ItemsSource="{Binding Kinds}" SelectedValuePath="Value" DisplayMemberPath="Name"
+                              SelectedValue="{Binding ManualKind}" />
+                </StackPanel>
+                <StackPanel Margin="0,0,16,0">
+                    <TextBlock Style="{StaticResource Caption}" Text="Channel (1-16)" Margin="0,0,0,4" />
+                    <TextBox Width="90" Text="{Binding ManualChannel, UpdateSourceTrigger=PropertyChanged}" />
+                </StackPanel>
+                <StackPanel IsEnabled="{Binding IsNumberEditable}">
+                    <TextBlock Style="{StaticResource Caption}" Text="Number (0-127)" Margin="0,0,0,4" />
+                    <TextBox Width="90" Text="{Binding ManualNumber, UpdateSourceTrigger=PropertyChanged}" />
+                </StackPanel>
+            </WrapPanel>
+        </Expander>
+    </StackPanel>
+</UserControl>
