@@ -34,10 +34,14 @@ public interface IAudioService : IDisposable
     /// <summary>Apps that currently have audio sessions (on any active output device), one entry per process name.</summary>
     IReadOnlyList<AudioAppInfo> GetAudioApps();
 
-    /// <summary>Current volume 0..1, or null if the target doesn't exist right now (e.g. app not running).</summary>
+    /// <summary>
+    /// Current volume 0..1, or null if the target doesn't exist right now (no default device, no focused app yet).
+    /// An App / FocusedApp that isn't playing reports the volume it will start with: the last value set through
+    /// this service, else the last value its sessions had, else 1.0 (the Windows default).
+    /// </summary>
     float? GetVolume(AudioTarget target);
 
-    /// <summary>Current mute state, or null if the target doesn't exist right now.</summary>
+    /// <summary>Current mute state, or null if the target doesn't exist right now. Idle apps: as for <see cref="GetVolume"/> (default false).</summary>
     bool? GetMute(AudioTarget target);
 
     /// <summary>
@@ -54,10 +58,11 @@ public interface IAudioService : IDisposable
     /// (see <see cref="AudioTargetStateChangedEventArgs.IsExternal"/>). Raised for App (by process name),
     /// Master, Microphone and SystemSounds targets.
     /// <para>
-    /// Also raised for <see cref="AudioTargetKind.FocusedApp"/>: with IsExternal = true when the foreground window
-    /// switches to a different process, or the focused app starts or stops having audio sessions; and whenever
-    /// the focused app's own volume/mute changes (IsExternal as for the App event). An app without audio is
-    /// reported as Volume 0, Muted false.
+    /// Also raised for <see cref="AudioTargetKind.FocusedApp"/>: with IsExternal = true when focus settles on a
+    /// different app (debounced; shell surfaces such as the taskbar or Alt-Tab, and this app, don't count), or
+    /// the focused app's state changes without a session event (it starts or stops playing); and whenever the
+    /// focused app's own volume/mute changes (IsExternal as for the App event). An app that isn't playing is
+    /// reported with the level it will start with (see <see cref="GetVolume"/>).
     /// </para>
     /// </summary>
     event EventHandler<AudioTargetStateChangedEventArgs>? StateChanged;
