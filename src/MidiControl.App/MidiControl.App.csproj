@@ -20,6 +20,9 @@
     <RootNamespace>MidiControl.App</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Product>MidiControl</Product>
+    <!-- Also the installer's version (installer/build.ps1). Bump it for every release you install over an older one. -->
+    <Version>0.1.0</Version>
+    <ApplicationIcon>AppIcon.ico</ApplicationIcon>
     <!-- WPF0001: the Fluent theme (Application.ThemeMode) is still flagged as experimental. -->
     <NoWarn>$(NoWarn);WPF0001</NoWarn>
   </PropertyGroup>

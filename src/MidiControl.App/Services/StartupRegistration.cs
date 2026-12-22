@@ -47,6 +47,19 @@ public sealed class RegistryStartupRegistration : IStartupRegistration
         }
     }
 
+    /// <summary>Uninstall: removes the Run entry if it starts this executable (an entry for another copy is left alone).</summary>
+    public void RemoveIfThisExe()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: true);
+        if (key?.GetValue(ValueName) is string current
+            && ExtractExePath(current) is { } exe
+            && string.Equals(Path.GetFullPath(exe), Environment.ProcessPath, StringComparison.OrdinalIgnoreCase))
+        {
+            key.DeleteValue(ValueName, throwOnMissingValue: false);
+            AppLog.Info("Removed the \"Start with Windows\" entry");
+        }
+    }
+
     /// <summary>
     /// If the Run entry points at an executable that no longer exists (the app was moved), rewrite it to this one.
     /// An entry pointing at another existing copy (e.g. an installed build while running a dev build) is left alone.

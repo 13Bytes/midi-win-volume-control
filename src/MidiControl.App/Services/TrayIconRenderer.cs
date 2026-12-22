@@ -20,46 +20,64 @@ public enum TrayIconState
 public static class TrayIconRenderer
 {
     private const int IconSize = 32;
-    private static readonly Dictionary<TrayIconState, BitmapSource> Cache = [];
+    private static readonly Dictionary<(TrayIconState, int), BitmapSource> Cache = [];
     /// <summary>
     /// The icon as a new Win32 icon. (H.NotifyIcon's IconSource can't convert a RenderTargetBitmap, so we build
     /// a PNG-compressed .ico in memory ourselves.) Returns a new instance every time: TaskbarIcon disposes the
     /// previous Icon when a new one is assigned.
     /// </summary>
-    public static System.Drawing.Icon RenderIcon(TrayIconState state)
+    public static System.Drawing.Icon RenderIcon(TrayIconState state) =>
+        new(new MemoryStream(CreateIcoFile(state, IconSize)));
+
+    /// <summary>
+    /// A .ico file with one PNG-compressed image per size (all sizes are drawn from the same 32 px design).
+    /// Used for the tray icon and, through tools/make-icon.cs, for the committed AppIcon.ico.
+    /// </summary>
+    public static byte[] CreateIcoFile(TrayIconState state, params int[] sizes)
     {
-        var encoder = new PngBitmapEncoder();
-        encoder.Frames.Add(BitmapFrame.Create(Render(state)));
-        using var png = new MemoryStream();
-        encoder.Save(png);
-        var pngBytes = png.ToArray();
+        var images = sizes.Select(size =>
+        {
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(Render(state, size)));
+            using var png = new MemoryStream();
+            encoder.Save(png);
+            return (Size: size, Png: png.ToArray());
+        }).ToList();
 
         using var ico = new MemoryStream();
-        using (var w = new BinaryWriter(ico, System.Text.Encoding.UTF8, leaveOpen: true))
+        using (var w = new BinaryWriter(ico))
         {
             // ICONDIR
             w.Write((short)0);
             w.Write((short)1); // type: icon
-            w.Write((short)1); // one image
-            // ICONDIRENTRY
-            w.Write((byte)IconSize);
-            w.Write((byte)IconSize);
-            w.Write((byte)0); // no palette
-            w.Write((byte)0);
-            w.Write((short)1); // planes
-            w.Write((short)32); // bpp
-            w.Write(pngBytes.Length);
-            w.Write(6 + 16); // offset of the image data
-            w.Write(pngBytes);
+            w.Write((short)images.Count);
+            var offset = 6 + (16 * images.Count);
+            foreach (var (size, png) in images)
+            {
+                // ICONDIRENTRY
+                w.Write((byte)(size >= 256 ? 0 : size)); // 0 means 256
+                w.Write((byte)(size >= 256 ? 0 : size));
+                w.Write((byte)0); // no palette
+                w.Write((byte)0);
+                w.Write((short)1); // planes
+                w.Write((short)32); // bpp
+                w.Write(png.Length);
+                w.Write(offset);
+                offset += png.Length;
+            }
+
+            foreach (var (_, png) in images)
+            {
+                w.Write(png);
+            }
         }
 
-        ico.Position = 0;
-        return new System.Drawing.Icon(ico);
+        return ico.ToArray();
     }
 
-    public static BitmapSource Render(TrayIconState state)
+    public static BitmapSource Render(TrayIconState state, int size = IconSize)
     {
-        if (Cache.TryGetValue(state, out var cached))
+        if (Cache.TryGetValue((state, size), out var cached))
         {
             return cached;
         }
@@ -67,6 +85,7 @@ public static class TrayIconRenderer
         var visual = new DrawingVisual();
         using (var dc = visual.RenderOpen())
         {
+            dc.PushTransform(new ScaleTransform(size / (double)IconSize, size / (double)IconSize));
             var background = state switch
             {
                 TrayIconState.MicMuted => Color.FromRgb(0xD1, 0x34, 0x38),
@@ -84,12 +103,14 @@ public static class TrayIconRenderer
             {
                 DrawFaders(dc);
             }
+
+            dc.Pop();
         }
 
-        var bitmap = new RenderTargetBitmap(IconSize, IconSize, 96, 96, PixelFormats.Pbgra32);
+        var bitmap = new RenderTargetBitmap(size, size, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(visual);
         bitmap.Freeze();
-        Cache[state] = bitmap;
+        Cache[(state, size)] = bitmap;
         return bitmap;
     }
 

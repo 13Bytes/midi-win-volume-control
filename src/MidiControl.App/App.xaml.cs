@@ -22,6 +22,12 @@ public partial class App : Application
     /// <summary>With <see cref="DemoArg"/>: all services fail to start (to see the error UI).</summary>
     public const string DemoBrokenArg = "--demo-broken";
 
+    /// <summary>Asks a running instance to exit, waits for it, then exits (used by the installer before upgrading).</summary>
+    public const string ExitArg = "--exit";
+
+    /// <summary>Like <see cref="ExitArg"/>, and also removes the "Start with Windows" entry if it points at this exe (uninstall).</summary>
+    public const string UninstallArg = "--uninstall";
+
     /// <summary><c>--log-level=debug|info|warning|error</c>: overrides the log level from the settings.</summary>
     public const string LogLevelArgPrefix = "--log-level=";
 
@@ -56,6 +62,12 @@ public partial class App : Application
         }
 
         _instance = SingleInstance.Create(demo ? "MidiControl.Demo" : "MidiControl");
+        if (HasArg(e.Args, ExitArg) || HasArg(e.Args, UninstallArg))
+        {
+            StopRunningInstance(uninstall: HasArg(e.Args, UninstallArg));
+            return;
+        }
+
         if (!_instance.IsFirstInstance)
         {
             if (minimized)
@@ -94,7 +106,13 @@ public partial class App : Application
                 minimized = false;
             }
 
-            _instance.ListenForActivation(() => Dispatcher.BeginInvoke(ShowSettings));
+            _instance.ListenForActivation(
+                () => Dispatcher.BeginInvoke(ShowSettings),
+                () =>
+                {
+                    AppLog.Info("Exit requested by another launch (installer?)");
+                    Dispatcher.BeginInvoke(ExitApp);
+                });
 
             if (!minimized || _host.Config.Bindings.Count == 0)
             {
@@ -130,6 +148,65 @@ public partial class App : Application
         Cleanup("single-instance lock", () => _instance?.Dispose());
         AppLog.Info($"Exited (code {e.ApplicationExitCode})");
         base.OnExit(e);
+    }
+
+    /// <summary><see cref="ExitArg"/> / <see cref="UninstallArg"/>: no UI; the exit code tells the caller whether it worked.</summary>
+    private void StopRunningInstance(bool uninstall)
+    {
+        var exitCode = 0;
+        if (!_instance!.IsFirstInstance)
+        {
+            AppLog.Info("Asking the running instance to exit");
+            if (_instance.RequestFirstInstanceExit(TimeSpan.FromSeconds(15)))
+            {
+                WaitForOtherProcessesToEnd(TimeSpan.FromSeconds(5));
+            }
+            else
+            {
+                AppLog.Warn("The running instance did not exit within 15 s");
+                exitCode = 1;
+            }
+        }
+
+        if (uninstall)
+        {
+            try
+            {
+                new RegistryStartupRegistration().RemoveIfThisExe();
+            }
+            catch (Exception ex)
+            {
+                AppLog.Warn("Could not remove the \"Start with Windows\" entry", ex);
+            }
+        }
+
+        _instance.Dispose();
+        _instance = null;
+        IsShuttingDown = true;
+        Shutdown(exitCode);
+    }
+
+    /// <summary>The mutex is released at the end of OnExit; the process (and its DLL locks) goes away just after.</summary>
+    private static void WaitForOtherProcessesToEnd(TimeSpan timeout)
+    {
+        var self = Environment.ProcessId;
+        foreach (var process in System.Diagnostics.Process.GetProcessesByName("MidiControl"))
+        {
+            using (process)
+            {
+                if (process.Id != self)
+                {
+                    try
+                    {
+                        process.WaitForExit(timeout);
+                    }
+                    catch (Exception)
+                    {
+                        // Gone already, or not ours to wait on.
+                    }
+                }
+            }
+        }
     }
 
     public void ShowSettings()

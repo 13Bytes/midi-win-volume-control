@@ -1,0 +1,64 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!--
+    Per-user install (no admin prompt) to %LOCALAPPDATA%\Programs\MidiControl, with a Start menu shortcut.
+    Settings and the log stay in %APPDATA%\MidiControl and are kept on uninstall.
+    UpgradeCode must never change: it is how a newer MSI finds and replaces an installed one.
+  -->
+  <Package Name="MidiControl"
+           Manufacturer="MidiControl"
+           Version="$(var.ProductVersion)"
+           UpgradeCode="dd239ebc-b9a5-46c4-9fd3-ecda3e0294eb"
+           Scope="perUser"
+           Compressed="yes">
+
+    <MajorUpgrade AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="A newer version of MidiControl is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="AppIcon.ico" SourceFile="..\src\MidiControl.App\AppIcon.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon.ico" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsDir" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="MidiControl" />
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="MidiControl">
+      <Files Directory="INSTALLFOLDER" Include="$(var.AppPublishDir)\**" />
+
+      <Component Id="StartMenuShortcut" Directory="ProgramMenuFolder">
+        <Shortcut Id="StartMenuShortcut" Name="MidiControl" Description="Control app volumes with a MIDI controller"
+                  Target="[INSTALLFOLDER]MidiControl.exe" WorkingDirectory="INSTALLFOLDER" />
+        <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
+        <RegistryValue Root="HKCU" Key="Software\MidiControl\Installer" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </Feature>
+
+    <!--
+      The app runs in the tray, so its files are in use during an upgrade or uninstall. Before the installer checks
+      for files in use, the installed exe asks the running instance to exit and waits for it (App.ExitArg).
+      Uninstall also removes the "Start with Windows" entry (App.UninstallArg). Failures are ignored: worst case
+      Windows shows its usual "files in use" prompt.
+    -->
+    <CustomAction Id="StopRunningApp" Directory="INSTALLFOLDER" Execute="immediate" Return="ignore"
+                  ExeCommand="&quot;[INSTALLFOLDER]MidiControl.exe&quot; --exit" />
+    <CustomAction Id="StopRunningAppForUninstall" Directory="INSTALLFOLDER" Execute="immediate" Return="ignore"
+                  ExeCommand="&quot;[INSTALLFOLDER]MidiControl.exe&quot; --uninstall" />
+    <!-- First install: start with the settings window. Upgrade/repair: back to the tray, as it was before. -->
+    <CustomAction Id="LaunchApp" Directory="INSTALLFOLDER" Execute="immediate" Return="asyncNoWait"
+                  ExeCommand="&quot;[INSTALLFOLDER]MidiControl.exe&quot;" />
+    <CustomAction Id="RelaunchApp" Directory="INSTALLFOLDER" Execute="immediate" Return="asyncNoWait"
+                  ExeCommand="&quot;[INSTALLFOLDER]MidiControl.exe&quot; --minimized" />
+
+    <InstallExecuteSequence>
+      <Custom Action="StopRunningApp" Before="InstallValidate"
+              Condition="WIX_UPGRADE_DETECTED OR (Installed AND NOT REMOVE)" />
+      <Custom Action="StopRunningAppForUninstall" Before="InstallValidate"
+              Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="LaunchApp" After="InstallFinalize" Condition="NOT REMOVE AND NOT WIX_UPGRADE_DETECTED AND NOT Installed" />
+      <Custom Action="RelaunchApp" After="InstallFinalize" Condition="NOT REMOVE AND (WIX_UPGRADE_DETECTED OR Installed)" />
+    </InstallExecuteSequence>
+  </Package>
+</Wix>

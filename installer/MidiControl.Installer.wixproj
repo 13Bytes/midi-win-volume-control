@@ -1,0 +1,22 @@
+<Project Sdk="WixToolset.Sdk/6.0.2">
+  <!--
+    Per-user MSI for MidiControl. Build it with installer/build.ps1, which publishes the app first and passes
+    ProductVersion and AppPublishDir. Not part of MidiControl.slnx, so a normal `dotnet build` doesn't need WiX.
+  -->
+  <PropertyGroup>
+    <ProductVersion Condition="'$(ProductVersion)' == ''">0.0.0</ProductVersion>
+    <OutputName>MidiControl-$(ProductVersion)-x64</OutputName>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <DefineConstants>ProductVersion=$(ProductVersion);AppPublishDir=$(AppPublishDir)</DefineConstants>
+    <!--
+      ICE38/ICE64/ICE91 want every per-user file keyed by an HKCU registry value. That rule exists for roaming
+      profiles; the files go to %LOCALAPPDATA%\Programs (not roamed), like other per-user installers do. ICE61 flags AllowSameVersionUpgrades, which is deliberate (rebuilding the same version upgrades it).
+    -->
+    <SuppressIces>ICE38;ICE61;ICE64;ICE91</SuppressIces>
+  </PropertyGroup>
+
+  <Target Name="CheckPublishDir" BeforeTargets="Build">
+    <Error Condition="'$(AppPublishDir)' == '' Or !Exists('$(AppPublishDir)\MidiControl.exe')"
+           Text="AppPublishDir must point at a published MidiControl. Run installer/build.ps1." />
+  </Target>
+</Project>

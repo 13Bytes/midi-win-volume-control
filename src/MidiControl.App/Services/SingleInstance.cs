@@ -5,19 +5,22 @@ namespace MidiControl.App.Services;
 
 /// <summary>
 /// Ensures only one instance runs per user session. A second launch signals the first one
-/// (through a named event) and should then exit.
+/// (through named events) to show itself or to exit, and should then exit.
 /// </summary>
 public sealed class SingleInstance : IDisposable
 {
     private readonly Mutex _mutex;
     private readonly EventWaitHandle _activateEvent;
+    private readonly EventWaitHandle _exitEvent;
     private RegisteredWaitHandle? _registration;
+    private RegisteredWaitHandle? _exitRegistration;
     private bool _ownsMutex;
 
-    private SingleInstance(Mutex mutex, EventWaitHandle activateEvent, bool ownsMutex)
+    private SingleInstance(Mutex mutex, EventWaitHandle activateEvent, EventWaitHandle exitEvent, bool ownsMutex)
     {
         _mutex = mutex;
         _activateEvent = activateEvent;
+        _exitEvent = exitEvent;
         _ownsMutex = ownsMutex;
     }
 
@@ -28,28 +31,59 @@ public sealed class SingleInstance : IDisposable
     {
         var mutex = new Mutex(initiallyOwned: true, $@"Local\{id}.SingleInstance", out var createdNew);
         var evt = new EventWaitHandle(false, EventResetMode.AutoReset, $@"Local\{id}.Activate");
-        return new SingleInstance(mutex, evt, createdNew);
+        var exit = new EventWaitHandle(false, EventResetMode.AutoReset, $@"Local\{id}.Exit");
+        return new SingleInstance(mutex, evt, exit, createdNew);
     }
 
-    /// <summary>First instance: invokes <paramref name="onActivate"/> (on a thread-pool thread) whenever another launch signals us.</summary>
-    public void ListenForActivation(Action onActivate)
+    /// <summary>
+    /// First instance: invokes <paramref name="onActivate"/> / <paramref name="onExit"/> (on a thread-pool thread)
+    /// whenever another launch asks us to show ourselves / to exit.
+    /// </summary>
+    public void ListenForActivation(Action onActivate, Action onExit)
     {
-        _registration = ThreadPool.RegisterWaitForSingleObject(
-            _activateEvent,
+        _registration = Listen(_activateEvent, onActivate, "Activation");
+        _exitRegistration = Listen(_exitEvent, onExit, "Exit request");
+    }
+
+    private static RegisteredWaitHandle Listen(WaitHandle handle, Action callback, string what) =>
+        ThreadPool.RegisterWaitForSingleObject(
+            handle,
             (_, _) =>
             {
                 try
                 {
-                    onActivate();
+                    callback();
                 }
                 catch (Exception ex)
                 {
-                    AppLog.Error("Activation callback failed", ex);
+                    AppLog.Error($"{what} callback failed", ex);
                 }
             },
             null,
             Timeout.Infinite,
             executeOnlyOnce: false);
+
+    /// <summary>
+    /// Second instance: asks the first instance to exit and waits until it has (its mutex is released).
+    /// Returns false if it is still running after <paramref name="timeout"/>.
+    /// </summary>
+    public bool RequestFirstInstanceExit(TimeSpan timeout)
+    {
+        _exitEvent.Set();
+        try
+        {
+            if (!_mutex.WaitOne(timeout))
+            {
+                return false;
+            }
+        }
+        catch (AbandonedMutexException)
+        {
+            // It ended without releasing the mutex (killed or crashed): it's gone all the same. We own it now.
+        }
+
+        _ownsMutex = true;
+        return true;
     }
 
     /// <summary>Second instance: asks the first instance to show itself.</summary>
@@ -64,6 +98,8 @@ public sealed class SingleInstance : IDisposable
     {
         _registration?.Unregister(null);
         _registration = null;
+        _exitRegistration?.Unregister(null);
+        _exitRegistration = null;
         if (_ownsMutex)
         {
             try
@@ -80,6 +116,7 @@ public sealed class SingleInstance : IDisposable
 
         _mutex.Dispose();
         _activateEvent.Dispose();
+        _exitEvent.Dispose();
     }
 
     private const int ASFW_ANY = -1;
