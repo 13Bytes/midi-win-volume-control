@@ -263,6 +263,10 @@
             <DockPanel>
                 <CheckBox Content="Start with Windows (minimized to the notification area)" IsChecked="{Binding StartWithWindows}" VerticalAlignment="Center" />
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <TextBlock Text="Log level" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                    <ComboBox ItemsSource="{Binding LogLevels}" SelectedValuePath="Value" DisplayMemberPath="Name" SelectedValue="{Binding LogLevel}"
+                              MinWidth="150" Margin="0,0,16,0" VerticalAlignment="Center" AutomationProperties.Name="Log level"
+                              ToolTip="How much is written to the log file. Use Debug while troubleshooting a controller." />
                     <Button Content="Settings folder" Tag="&#xE838;" ContentTemplate="{StaticResource IconLabel}" Command="{Binding OpenConfigFolderCommand}"
                             ToolTip="{Binding ConfigPath}" Margin="0,0,8,0" />
                     <Button Content="Log" Tag="&#xE9F9;" ContentTemplate="{StaticResource IconLabel}" Command="{Binding OpenLogCommand}" />

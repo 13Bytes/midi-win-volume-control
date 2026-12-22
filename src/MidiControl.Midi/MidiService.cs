@@ -838,7 +838,7 @@ public sealed class MidiService : IMidiService
     {
         try
         {
-            AppLog.Info("MIDI: DryWetMIDI configuration:" + Environment.NewLine + LibraryConfiguration.GetConfigurationSummary());
+            AppLog.Debug("MIDI: DryWetMIDI configuration:" + Environment.NewLine + LibraryConfiguration.GetConfigurationSummary());
         }
         catch (Exception ex)
         {

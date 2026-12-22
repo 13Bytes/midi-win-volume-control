@@ -38,6 +38,9 @@ public sealed class AppHost : IDisposable
 
     public AppConfig Config { get; private set; } = new();
 
+    /// <summary>Set from <c>--log-level=</c>: wins over the configured level until the user picks one in the UI.</summary>
+    public LogLevel? LogLevelOverride { get; init; }
+
     public IAudioService Audio { get; private set; } = new UnavailableAudioService();
 
     public IMidiService Midi { get; private set; } = new UnavailableMidiService();
@@ -51,6 +54,10 @@ public sealed class AppHost : IDisposable
     public void Start()
     {
         Config = Problems.Try("config", "Could not load settings", Store.Load, new AppConfig());
+        if (LogLevelOverride is null)
+        {
+            AppLog.MinimumLevel = Config.LogLevel;
+        }
         if (IsDemo && Config.Bindings.Count == 0 && !File.Exists(Store.Path))
         {
             DemoData.Seed(Config);
@@ -75,7 +82,7 @@ public sealed class AppHost : IDisposable
         }
 
         AppLog.Info($"Started{(IsDemo ? " (demo mode)" : "")}; {Config.Bindings.Count} binding(s), " +
-                    $"input '{Config.MidiInputDevice}', output '{Config.MidiOutputDevice}'");
+                    $"input '{Config.MidiInputDevice}', output '{Config.MidiOutputDevice}', log level {AppLog.MinimumLevel}");
     }
 
     public void SaveConfig() =>
@@ -111,6 +118,19 @@ public sealed class AppHost : IDisposable
             Config.StartWithWindows = enabled;
             SaveConfig();
         }
+    }
+
+    public void SetLogLevel(LogLevel level)
+    {
+        if (Config.LogLevel == level && AppLog.MinimumLevel == level)
+        {
+            return;
+        }
+
+        Config.LogLevel = level;
+        AppLog.MinimumLevel = level;
+        AppLog.Info($"Log level: {level}");
+        SaveConfig();
     }
 
     public void Dispose()

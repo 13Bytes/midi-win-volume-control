@@ -515,6 +515,7 @@ public sealed class AudioService : IAudioService
             });
             control.RegisterAudioSessionNotification(entry.Sink);
             device.Sessions.Add(instanceId, entry);
+            AppLog.Debug($"Audio: session added: {entry.GroupKey}");
             ApplyRemembered(entry);
             RequestAppsChanged();
             RequestFocusCheck(); // the focused app may just have started playing
@@ -542,6 +543,7 @@ public sealed class AudioService : IAudioService
 
         session.Removed = true;
         session.Device.Sessions.Remove(session.InstanceId);
+        AppLog.Debug($"Audio: session removed: {session.GroupKey}");
         RememberLastSeen(session);
         if (session.Sink is not null)
         {
@@ -997,7 +999,7 @@ public sealed class AudioService : IAudioService
 
         if (name != _focusedName)
         {
-            AppLog.Info($"Focused app: {name} (volume {state.Volume:P0}{(state.Muted ? ", muted" : "")}{(SessionsOf(name).Count == 0 ? ", not playing" : "")})");
+            AppLog.Debug($"Focused app: {name} (volume {state.Volume:P0}{(state.Muted ? ", muted" : "")}{(SessionsOf(name).Count == 0 ? ", not playing" : "")})");
         }
 
         _focusedName = name;

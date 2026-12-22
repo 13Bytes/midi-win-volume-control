@@ -100,5 +100,8 @@ public sealed class AppConfig
 
     public bool StartWithWindows { get; set; }
 
+    /// <summary>Minimum level written to the log file. <c>--log-level=</c> on the command line overrides it.</summary>
+    public LogLevel LogLevel { get; set; } = LogLevel.Info;
+
     public List<Binding> Bindings { get; set; } = [];
 }

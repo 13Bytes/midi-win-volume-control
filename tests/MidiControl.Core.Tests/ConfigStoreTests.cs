@@ -15,6 +15,7 @@ public class ConfigStoreTests : IDisposable
         var config = new AppConfig
         {
             MidiInputDevice = "nanoKONTROL2",
+            LogLevel = LogLevel.Debug,
             Bindings =
             {
                 new Binding
@@ -40,6 +41,7 @@ public class ConfigStoreTests : IDisposable
         var loaded = store.Load();
 
         Assert.Equal("nanoKONTROL2", loaded.MidiInputDevice);
+        Assert.Equal(LogLevel.Debug, loaded.LogLevel);
         Assert.Equal(2, loaded.Bindings.Count);
         Assert.Equal(config.Bindings[0].Id, loaded.Bindings[0].Id);
         Assert.Equal(config.Bindings[0].Control, loaded.Bindings[0].Control);

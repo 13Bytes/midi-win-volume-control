@@ -12,7 +12,7 @@ dotnet run --project src/MidiControl.App            # real mode
 dotnet run --project src/MidiControl.App -- --demo  # fake audio/MIDI, for UI work
 ```
 
-Flags: `--minimized` (start in tray), `--demo`, `--demo-broken` (every service fails, to test error UI), `--theme=light|dark`.
+Flags: `--minimized` (start in tray), `--log-level=debug|info|warning|error` (overrides the level chosen in the settings), `--demo`, `--demo-broken` (every service fails, to test error UI), `--theme=light|dark`.
 
 Config: `%APPDATA%\MidiControl\config.json` · Log: `%APPDATA%\MidiControl\log.txt`
 

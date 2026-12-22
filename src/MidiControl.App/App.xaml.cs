@@ -22,6 +22,9 @@ public partial class App : Application
     /// <summary>With <see cref="DemoArg"/>: all services fail to start (to see the error UI).</summary>
     public const string DemoBrokenArg = "--demo-broken";
 
+    /// <summary><c>--log-level=debug|info|warning|error</c>: overrides the log level from the settings.</summary>
+    public const string LogLevelArgPrefix = "--log-level=";
+
     private SingleInstance? _instance;
     private ProblemReporter? _problems;
     private AppHost? _host;
@@ -44,6 +47,12 @@ public partial class App : Application
         if (demo)
         {
             AppLog.FilePath = Path.Combine(Path.GetTempPath(), "MidiControl-demo", "log.txt");
+        }
+
+        var logLevelOverride = ParseLogLevelArg(e.Args);
+        if (logLevelOverride is { } level)
+        {
+            AppLog.MinimumLevel = level;
         }
 
         _instance = SingleInstance.Create(demo ? "MidiControl.Demo" : "MidiControl");
@@ -70,7 +79,7 @@ public partial class App : Application
         {
             AppLog.Info($"Starting MidiControl {typeof(App).Assembly.GetName().Version} (args: {string.Join(' ', e.Args)})");
             _problems = new ProblemReporter(Dispatcher);
-            _host = new AppHost(_problems, demo, simulateFailures: demoBroken);
+            _host = new AppHost(_problems, demo, simulateFailures: demoBroken) { LogLevelOverride = logLevelOverride };
             _host.Start();
             _mainViewModel = new MainViewModel(_host);
 
@@ -166,6 +175,23 @@ public partial class App : Application
         {
             ThemeMode = ThemeMode.Dark;
         }
+    }
+
+    private static LogLevel? ParseLogLevelArg(string[] args)
+    {
+        var text = args.LastOrDefault(a => a.StartsWith(LogLevelArgPrefix, StringComparison.OrdinalIgnoreCase))?[LogLevelArgPrefix.Length..];
+        if (text is null)
+        {
+            return null;
+        }
+
+        if (AppLog.TryParseLevel(text, out var level))
+        {
+            return level;
+        }
+
+        AppLog.Warn($"Ignoring unknown log level '{text}' (use debug, info, warning or error)");
+        return null;
     }
 
     private static bool HasArg(string[] args, string name) =>

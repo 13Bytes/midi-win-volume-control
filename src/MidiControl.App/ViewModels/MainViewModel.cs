@@ -211,6 +211,24 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+    public IReadOnlyList<Option<LogLevel>> LogLevels { get; } =
+    [
+        new(LogLevel.Debug, "Debug (every MIDI message, LED and focus change)"),
+        new(LogLevel.Info, "Info (default)"),
+        new(LogLevel.Warning, "Warnings and errors"),
+        new(LogLevel.Error, "Errors only"),
+    ];
+
+    public LogLevel LogLevel
+    {
+        get => AppLog.MinimumLevel;
+        set
+        {
+            _host.SetLogLevel(value);
+            OnPropertyChanged();
+        }
+    }
+
     public ICommand OpenConfigFolderCommand { get; }
 
     public ICommand OpenLogCommand { get; }

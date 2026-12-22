@@ -195,6 +195,11 @@ public sealed class MappingEngine : IMappingEngine
             return;
         }
 
+        if (AppLog.IsEnabled(LogLevel.Debug))
+        {
+            AppLog.Debug($"MIDI in: {e.Control} = {e.RawValue}");
+        }
+
         try
         {
             MidiActivity?.Invoke(this, e);
@@ -452,7 +457,7 @@ public sealed class MappingEngine : IMappingEngine
             SafeSetMute(target, mute);
         }
 
-        AppLog.Info($"Button '{binding.Name}' ({binding.Control}, {(pressed ? "on" : "off")}): {(mute ? "mute" : "unmute")} {string.Join(", ", binding.Targets)}");
+        AppLog.Debug($"Button '{binding.Name}' ({binding.Control}, {(pressed ? "on" : "off")}): {(mute ? "mute" : "unmute")} {string.Join(", ", binding.Targets)}");
 
         // Refresh feedback right away for this binding and any other binding that shares a target, rather than
         // waiting for StateChanged. This binding's LED is always re-sent: many controllers change a pad's LED
@@ -541,7 +546,7 @@ public sealed class MappingEngine : IMappingEngine
             _lastSent[control] = value;
             if (rt.Binding.Action != BindingAction.Volume)
             {
-                AppLog.Info($"LED '{rt.Binding.Name}': {control} = {value}");
+                AppLog.Debug($"LED '{rt.Binding.Name}': {control} = {value}");
             }
         }
         catch (Exception ex)
