@@ -115,7 +115,32 @@
                 <!-- Button options -->
                 <StackPanel Visibility="{Binding IsButton, Converter={StaticResource BoolToVisibility}}">
                     <TextBlock Style="{StaticResource SectionTitle}" FontSize="14" Text="Button options" Margin="0,0,0,6" />
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="Button type" />
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding ButtonModes}" SelectedValuePath="Value" DisplayMemberPath="Name"
+                                  SelectedValue="{Binding ButtonMode}" HorizontalAlignment="Left" MinWidth="320" AutomationProperties.Name="Button type" />
+                    </Grid>
+                    <TextBlock Style="{StaticResource Caption}" Margin="2,0,0,10" TextWrapping="Wrap"
+                               Text="If only every other press does something, your controller latches the button itself: choose Toggle." />
                     <CheckBox Content="LED on when muted (otherwise: LED on while unmuted)" IsChecked="{Binding LedOnWhenMuted}" />
+                    <Grid Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="90" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="90" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="LED on value" />
+                        <TextBox Grid.Column="1" Text="{Binding LedOnValue, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="LED on value" />
+                        <TextBlock Grid.Column="2" Style="{StaticResource FieldLabel}" Text="LED off value" Margin="16,0,12,0" />
+                        <TextBox Grid.Column="3" Text="{Binding LedOffValue, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="LED off value" />
+                    </Grid>
+                    <TextBlock Style="{StaticResource Caption}" Margin="2,6,0,0" TextWrapping="Wrap"
+                               Text="Empty = 127 / 0. Many controllers pick a colour from the value; on a Launchpad, 5 = red and 21 = green." />
                 </StackPanel>
 
                 <!-- Feedback -->

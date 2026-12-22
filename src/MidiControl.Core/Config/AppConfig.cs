@@ -18,6 +18,19 @@ public enum BindingAction
     PushToMute,
 }
 
+/// <summary>How a button-style control reports presses.</summary>
+public enum ButtonMode
+{
+    /// <summary>Sends "on" when pressed and "off" when released (most buttons and pads).</summary>
+    Momentary,
+
+    /// <summary>
+    /// Latching: the controller itself alternates "on" and "off" on successive presses (e.g. a Launchpad
+    /// custom-mode pad set to Toggle). For <see cref="BindingAction.ToggleMute"/> every message counts as a press.
+    /// </summary>
+    Toggle,
+}
+
 public sealed class Binding
 {
     public Guid Id { get; set; } = Guid.NewGuid();
@@ -55,6 +68,26 @@ public sealed class Binding
 
     /// <summary>Buttons only: if true the LED is lit while the targets are muted; if false, lit while unmuted.</summary>
     public bool FeedbackOnWhenMuted { get; set; } = true;
+
+    /// <summary>Buttons only: how the control reports presses.</summary>
+    public ButtonMode ButtonMode { get; set; } = ButtonMode.Momentary;
+
+    /// <summary>
+    /// Buttons only: raw value sent to light the LED. Null = the maximum (127, or 16383 for pitch bend).
+    /// Many controllers pick a colour from the value (Launchpad palette: 5 = red, 21 = green).
+    /// </summary>
+    public int? FeedbackOnValue { get; set; }
+
+    /// <summary>Buttons only: raw value sent for the "off" LED state. Null = 0.</summary>
+    public int? FeedbackOffValue { get; set; }
+
+    /// <summary>Copy with its own <see cref="Targets"/> list (the other members are immutable values).</summary>
+    public Binding Clone()
+    {
+        var copy = (Binding)MemberwiseClone();
+        copy.Targets = [.. Targets ?? []];
+        return copy;
+    }
 }
 
 public sealed class AppConfig

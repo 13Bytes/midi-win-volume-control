@@ -25,6 +25,9 @@ public sealed class BindingEditorViewModel : ObservableObject, IDisposable
     private bool _invert;
     private bool _softTakeover;
     private bool _ledOnWhenMuted;
+    private ButtonMode _buttonMode;
+    private string _ledOnValue;
+    private string _ledOffValue;
     private string _newAppName = "";
 
     public BindingEditorViewModel(AppHost host, Binding binding, bool isNew)
@@ -39,6 +42,9 @@ public sealed class BindingEditorViewModel : ObservableObject, IDisposable
         _invert = binding.Invert;
         _softTakeover = binding.SoftTakeover;
         _ledOnWhenMuted = binding.FeedbackOnWhenMuted;
+        _buttonMode = binding.ButtonMode;
+        _ledOnValue = binding.FeedbackOnValue?.ToString() ?? "";
+        _ledOffValue = binding.FeedbackOffValue?.ToString() ?? "";
 
         Title = isNew ? "Add binding" : "Edit binding";
         Actions = [.. Enum.GetValues<BindingAction>().Select(a => new Option<BindingAction>(a, Display.Action(a)))];
@@ -152,6 +158,44 @@ public sealed class BindingEditorViewModel : ObservableObject, IDisposable
         set => SetProperty(ref _ledOnWhenMuted, value);
     }
 
+    public IReadOnlyList<Option<ButtonMode>> ButtonModes { get; } =
+    [
+        new(ButtonMode.Momentary, "Momentary (sends on press and on release)"),
+        new(ButtonMode.Toggle, "Toggle (the controller switches on/off itself)"),
+    ];
+
+    public ButtonMode ButtonMode
+    {
+        get => _buttonMode;
+        set => SetProperty(ref _buttonMode, value);
+    }
+
+    /// <summary>Raw LED "on" value as typed; empty = default (127).</summary>
+    public string LedOnValue
+    {
+        get => _ledOnValue;
+        set
+        {
+            if (SetProperty(ref _ledOnValue, value))
+            {
+                OnValidationChanged();
+            }
+        }
+    }
+
+    /// <summary>Raw LED "off" value as typed; empty = default (0).</summary>
+    public string LedOffValue
+    {
+        get => _ledOffValue;
+        set
+        {
+            if (SetProperty(ref _ledOffValue, value))
+            {
+                OnValidationChanged();
+            }
+        }
+    }
+
     public ObservableCollection<TargetOptionViewModel> Targets { get; } = [];
 
     public ICollectionView TargetsView { get; }
@@ -168,6 +212,8 @@ public sealed class BindingEditorViewModel : ObservableObject, IDisposable
     public string ValidationMessage =>
         !Control.HasValue ? "Choose a control: click Learn and move a fader or press a button."
         : !Targets.Any(t => t.IsSelected) ? "Select at least one target."
+        : IsButton && (!TryParseLedValue(LedOnValue, out _) || !TryParseLedValue(LedOffValue, out _))
+            ? "LED values must be whole numbers from 0 to 16383, or empty for the default."
         : "";
 
     public bool CanSave => ValidationMessage.Length == 0;
@@ -184,7 +230,34 @@ public sealed class BindingEditorViewModel : ObservableObject, IDisposable
         b.SoftTakeover = SoftTakeover;
         b.FeedbackControl = Feedback.Value;
         b.FeedbackOnWhenMuted = LedOnWhenMuted;
+        b.ButtonMode = ButtonMode;
+        b.FeedbackOnValue = TryParseLedValue(LedOnValue, out var on) ? on : null;
+        b.FeedbackOffValue = TryParseLedValue(LedOffValue, out var off) ? off : null;
         return b;
+    }
+
+    /// <summary>Empty text is valid and means "default" (null).</summary>
+    private static bool TryParseLedValue(string text, out int? value)
+    {
+        value = null;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return true;
+        }
+
+        if (int.TryParse(text.Trim(), out var v) && v is >= 0 and <= 16383)
+        {
+            value = v;
+            return true;
+        }
+
+        return false;
+    }
+
+    private void OnValidationChanged()
+    {
+        OnPropertyChanged(nameof(ValidationMessage));
+        OnPropertyChanged(nameof(CanSave));
     }
 
     public void Dispose()
@@ -226,6 +299,7 @@ public sealed class BindingEditorViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsButton));
         OnPropertyChanged(nameof(FeedbackLabel));
         OnPropertyChanged(nameof(SuggestedName));
+        OnValidationChanged();
         UpdateFeedbackText();
     }
 

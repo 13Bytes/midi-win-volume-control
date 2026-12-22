@@ -491,6 +491,73 @@ public sealed class MappingEngineTests : IDisposable
     }
 
     [Fact]
+    public async Task ToggleMute_ToggleModeButton_EveryMessageToggles()
+    {
+        // A latching pad sends 127 on one press and 0 on the next.
+        _audio.Add(Mic, muted: false);
+        var b = Btn(Knob5, BindingAction.ToggleMute, Mic);
+        b.ButtonMode = ButtonMode.Toggle;
+        await StartWith(b);
+
+        _midi.Cc(Knob5.Number, 127);
+        await Idle();
+        Assert.True(_audio.Muted(Mic));
+        _midi.Cc(Knob5.Number, 0);
+        await Idle();
+        Assert.False(_audio.Muted(Mic));
+        _midi.Cc(Knob5.Number, 127);
+        await Idle();
+
+        Assert.Equal([true, false, true], MutesSetOn(Mic));
+        Assert.Equal([(Knob5, 127), (Knob5, 0), (Knob5, 127)], _midi.Sent);
+    }
+
+    [Fact]
+    public async Task ToggleMute_MomentaryRelease_ResendsLedWithoutActing()
+    {
+        // Pads that light while held turn their LED off on release; the LED must be restored.
+        _audio.Add(Mic, muted: false);
+        await StartWith(Btn(Button1, BindingAction.ToggleMute, Mic));
+
+        await Press(Button1);
+        await Release(Button1);
+
+        Assert.Equal([true], MutesSetOn(Mic));
+        Assert.Equal([(Button1, 127), (Button1, 127)], _midi.Sent);
+    }
+
+    [Fact]
+    public async Task ButtonFeedback_CustomOnOffValues()
+    {
+        _audio.Add(Mic, muted: false);
+        var b = Btn(Button1, BindingAction.ToggleMute, Mic);
+        b.FeedbackOnValue = 5;   // red
+        b.FeedbackOffValue = 21; // green
+        _engine.UpdateBindings([b]);
+        _engine.Start();
+        await Idle();
+        Assert.Equal([(Button1, 21)], _midi.Sent);
+
+        _midi.ClearSent();
+        await Press(Button1);
+
+        Assert.Equal([(Button1, 5)], _midi.Sent);
+    }
+
+    [Fact]
+    public async Task ButtonFeedback_ValuesClampedToControlRange()
+    {
+        _audio.Add(Mic, muted: true);
+        var b = Btn(Button1, BindingAction.ToggleMute, Mic);
+        b.FeedbackOnValue = 500;
+        _engine.UpdateBindings([b]);
+        _engine.Start();
+        await Idle();
+
+        Assert.Equal([(Button1, 127)], _midi.Sent);
+    }
+
+    [Fact]
     public async Task ToggleMute_AnyUnmuted_MutesAll()
     {
         _audio.Add(Spotify, muted: true).Add(Discord, muted: false);

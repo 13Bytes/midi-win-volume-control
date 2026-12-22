@@ -50,6 +50,42 @@ public class ConfigStoreTests : IDisposable
     }
 
     [Fact]
+    public void BindingClone_CopiesEveryProperty_AndOwnsItsTargets()
+    {
+        var original = new Binding
+        {
+            Name = "x",
+            Enabled = false,
+            Control = new MidiControlId(MidiControlKind.ControlChange, 9, 0),
+            Action = BindingAction.PushToMute,
+            Targets = { AudioTarget.Microphone },
+            CurveExponent = 3,
+            Invert = true,
+            SoftTakeover = true,
+            FeedbackControl = new MidiControlId(MidiControlKind.Note, 1, 2),
+            FeedbackOnWhenMuted = false,
+            ButtonMode = ButtonMode.Toggle,
+            FeedbackOnValue = 5,
+            FeedbackOffValue = 21,
+        };
+
+        // Every property must be set to a non-default value above, so a newly added property that Clone (or this
+        // test) misses shows up here.
+        var defaults = new Binding { Id = original.Id };
+        foreach (var p in typeof(Binding).GetProperties().Where(p => p.Name != nameof(Binding.Id)))
+        {
+            Assert.False(Equals(p.GetValue(defaults), p.GetValue(original)) && p.PropertyType != typeof(List<AudioTarget>),
+                $"Test must set {p.Name} to a non-default value");
+        }
+
+        var copy = original.Clone();
+        Assert.Equal(
+            System.Text.Json.JsonSerializer.Serialize(original, ConfigStore.JsonOptions),
+            System.Text.Json.JsonSerializer.Serialize(copy, ConfigStore.JsonOptions));
+        Assert.NotSame(original.Targets, copy.Targets);
+    }
+
+    [Fact]
     public void MissingFileGivesDefaults()
     {
         var store = new ConfigStore(Path.Combine(_dir, "nope.json"));

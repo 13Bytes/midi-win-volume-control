@@ -415,8 +415,13 @@ public sealed class MappingEngine : IMappingEngine
         switch (binding.Action)
         {
             case BindingAction.ToggleMute:
-                if (!pressed)
+                // Momentary buttons: act on press only. Toggle (latching) controls send on/off on alternate
+                // presses, so every message is a press.
+                if (!pressed && binding.ButtonMode == ButtonMode.Momentary)
                 {
+                    // The controller may have changed the LED itself on release (pads that light while held):
+                    // restore the LED to the real state.
+                    SendFeedback(rt, force: true);
                     return;
                 }
 
@@ -447,13 +452,16 @@ public sealed class MappingEngine : IMappingEngine
             SafeSetMute(target, mute);
         }
 
-        // Targets such as FocusedApp never raise StateChanged, so refresh feedback right away
-        // (for this binding and any other binding that shares a target).
+        AppLog.Info($"Button '{binding.Name}' ({binding.Control}, {(pressed ? "on" : "off")}): {(mute ? "mute" : "unmute")} {string.Join(", ", binding.Targets)}");
+
+        // Refresh feedback right away for this binding and any other binding that shares a target, rather than
+        // waiting for StateChanged. This binding's LED is always re-sent: many controllers change a pad's LED
+        // themselves when it's pressed, so the value we last sent may no longer be what the pad shows.
         foreach (var other in _snapshot.All)
         {
             if (other == rt || SharesTarget(other.Binding, binding))
             {
-                SendFeedback(other, force: false);
+                SendFeedback(other, force: other == rt);
             }
         }
     }
@@ -531,6 +539,10 @@ public sealed class MappingEngine : IMappingEngine
         {
             _midi.Send(control, value);
             _lastSent[control] = value;
+            if (rt.Binding.Action != BindingAction.Volume)
+            {
+                AppLog.Info($"LED '{rt.Binding.Name}': {control} = {value}");
+            }
         }
         catch (Exception ex)
         {
@@ -574,7 +586,8 @@ public sealed class MappingEngine : IMappingEngine
 
         var muted = existing > 0 && allMuted;
         var on = muted == binding.FeedbackOnWhenMuted;
-        return (control, on ? VolumeCurve.MaxRaw(control.Kind) : 0);
+        var value = on ? binding.FeedbackOnValue ?? VolumeCurve.MaxRaw(control.Kind) : binding.FeedbackOffValue ?? 0;
+        return (control, Math.Clamp(value, 0, VolumeCurve.MaxRaw(control.Kind)));
     }
 
     private float? FirstExistingVolume(Binding binding)
@@ -659,20 +672,12 @@ public sealed class MappingEngine : IMappingEngine
         AppLog.Error($"MappingEngine: {operation} failed", ex);
     }
 
-    private static Binding Clone(Binding b) => new()
+    private static Binding Clone(Binding b)
     {
-        Id = b.Id,
-        Name = b.Name,
-        Enabled = b.Enabled,
-        Control = b.Control,
-        Action = b.Action,
-        Targets = b.Targets is null ? [] : [.. b.Targets.Where(t => t is not null)],
-        CurveExponent = b.CurveExponent,
-        Invert = b.Invert,
-        SoftTakeover = b.SoftTakeover,
-        FeedbackControl = b.FeedbackControl,
-        FeedbackOnWhenMuted = b.FeedbackOnWhenMuted,
-    };
+        var copy = b.Clone();
+        copy.Targets.RemoveAll(t => t is null);
+        return copy;
+    }
 
     // ---------------------------------------------------------------- state types
 
